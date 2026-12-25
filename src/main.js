@@ -180,6 +180,9 @@ async function renderChat(user) {
   const input = document.querySelector('#message-input')
   const attachBtn = document.querySelector('#attach-btn')
 const mediaInput = document.querySelector('#media-input')
+mediaInput.addEventListener('change', () => {
+  console.log('Selected files:', mediaInput.files)
+})
 input.addEventListener('paste', (e) => {
   const items = e.clipboardData?.items
   if (!items) return
@@ -197,8 +200,20 @@ input.addEventListener('paste', (e) => {
   }
 })
 
-attachBtn.addEventListener('click', () => {
+attachBtn.addEventListener('click', (e) => {
+  e.preventDefault()
+  e.stopPropagation()
+
+  console.log('Attach button clicked')
   mediaInput.click()
+})
+
+mediaInput.addEventListener('change', (e) => {
+  console.log('Files selected:', e.target.files)
+
+  if (e.target.files.length > 0) {
+    alert('File selected: ' + e.target.files[0].name)
+  }
 })
   const renderedIds = new Set()
   let typingTimer
