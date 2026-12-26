@@ -60,6 +60,16 @@ app.post('/upload', authenticateUser, upload.single('file'), async (req, res) =>
     if (!req.file) {
       return res.status(400).json({ error: 'No file selected' })
     }
+    // VERIFY CHAT MEMBERSHIP
+const { data: member, error: memberError } = await supabaseAdmin
+  .from('members')
+  .select('user_id')
+  .eq('user_id', req.user.id)
+  .maybeSingle()
+
+if (memberError || !member) {
+  return res.status(403).json({ error: 'Not authorized to upload' })
+}
 
     const result = await new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(

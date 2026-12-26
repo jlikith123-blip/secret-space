@@ -350,3 +350,146 @@ button {
   flex: 1;
   min-width: 0;
 }
+/* WhatsApp-style media preview */
+#preview-content {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+#preview-content img {
+  width: 100%;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 10px;
+  margin: 0 !important;
+}
+
+/* IMAGE POPUP */
+
+.image-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(0, 0, 0, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 50px 20px;
+}
+
+.image-modal img {
+  max-width: 90%;
+  max-height: 85%;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.image-modal-close {
+  position: absolute;
+  top: 20px;
+  right: 25px;
+  font-size: 28px;
+  color: white;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.image-modal-download {
+  position: absolute;
+  top: 25px;
+  left: 25px;
+  color: white;
+  background: #333;
+  padding: 10px 16px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+}
+
+.typing-indicator.hidden {
+  display: none;
+}
+
+.typing-bubble {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #e9e9eb;
+  padding: 10px 13px;
+  border-radius: 15px;
+}
+
+.typing-bubble span {
+  width: 6px;
+  height: 6px;
+  background: #777;
+  border-radius: 50%;
+  animation: typingBounce 1.2s infinite ease-in-out;
+}
+
+.typing-bubble span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing-bubble span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes typingBounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-6px);
+  }
+}.user-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  margin-top: 6px;
+  color: #aaa;
+}
+
+#online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+#online-dot.online {
+  background: #22c55e;
+}
+
+#online-dot.offline {
+  background: #888;
+}
+.replied-message {
+  background: rgba(0, 0, 0, 0.12);
+  border-left: 3px solid #8b7cff;
+  border-radius: 7px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.replied-message small {
+  font-weight: bold;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.replied-message p {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.8;
+}
