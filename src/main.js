@@ -15,6 +15,138 @@ function escapeHTML(value) {
   })[char])
 }
 
+// =====================================
+// SECRET SPACE - CUSTOM CHAT WALLPAPER
+// =====================================
+
+const WALLPAPER_DB = 'secret-space-settings';
+
+function openWallpaperDB() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(WALLPAPER_DB, 1);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+
+      if (!db.objectStoreNames.contains('settings')) {
+        db.createObjectStore('settings');
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// SAVE WALLPAPER
+async function saveWallpaper(file) {
+  const db = await openWallpaperDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('settings', 'readwrite');
+
+    transaction.objectStore('settings').put(file, 'chatWallpaper');
+
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+  });
+}
+
+// LOAD WALLPAPER
+async function getWallpaper() {
+  const db = await openWallpaperDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('settings', 'readonly');
+    const request = transaction
+      .objectStore('settings')
+      .get('chatWallpaper');
+
+    request.onsuccess = () => {
+      db.close();
+      resolve(request.result || null);
+    };
+
+    request.onerror = () => {
+      db.close();
+      reject(request.error);
+    };
+  });
+}
+
+// APPLY WALLPAPER
+let currentWallpaperURL = null;
+
+function applyWallpaper(file) {
+  const messages = document.querySelector('.messages');
+
+  if (!messages || !file) return;
+
+  if (currentWallpaperURL) {
+    URL.revokeObjectURL(currentWallpaperURL);
+  }
+
+  currentWallpaperURL = URL.createObjectURL(file);
+
+  messages.style.backgroundImage =
+    `url("${currentWallpaperURL}")`;
+
+  messages.style.backgroundSize = 'cover';
+  messages.style.backgroundPosition = 'center';
+  messages.style.backgroundRepeat = 'no-repeat';
+}
+
+async function setupWallpaper() {
+  const button = document.getElementById('wallpaper-btn');
+  const input = document.getElementById('wallpaper-input');
+
+  if (!button || !input) return;
+
+  button.addEventListener('click', () => {
+    input.click();
+  });
+
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      alert('Please select a valid image.');
+      return;
+    }
+
+    try {
+      await saveWallpaper(file);
+      applyWallpaper(file);
+    } catch (error) {
+      console.error('Wallpaper saving error:', error);
+      alert('Could not save wallpaper. Please try another image.');
+    }
+
+    input.value = '';
+  });
+
+  // RESTORE PREVIOUS WALLPAPER
+  try {
+    const savedWallpaper = await getWallpaper();
+
+    if (savedWallpaper) {
+      applyWallpaper(savedWallpaper);
+    }
+  } catch (error) {
+    console.error('Wallpaper loading error:', error);
+  }
+}
+
+
 // LOGIN PAGE
 function renderLogin(errorMessage = '') {
   app.innerHTML = `
@@ -163,11 +295,29 @@ console.log('LAST SEEN ERROR:', JSON.stringify(error, null, 2))
     </div>
   </div>
 
-  <div class="header-actions">
-  <button id="settings-btn">⚙ SETTINGS</button>
-  <button id="clear-chat">CLEAR CHAT</button>
-  <button id="logout">LOG OUT</button>
+  
+<div class="header-actions">
+  <div class="options-wrapper">
+    <button id="options-btn">
+      OPTIONS <span>⌄</span>
+    </button>
+
+    <div id="options-menu" class="options-menu">
+      <button id="wallpaper-btn">🖼 Wallpaper</button>
+      <button id="settings-btn">⚙ Settings</button>
+      <button id="clear-chat">🗑 Clear Chat</button>
+      <button id="logout">↪ Log Out</button>
+    </div>
+  </div>
 </div>
+
+<input
+  type="file"
+  id="wallpaper-input"
+  accept="image/*"
+  hidden
+/>
+
 </header>
 
 <div id="pinned-bar" style="
@@ -308,6 +458,47 @@ console.log('LAST SEEN ERROR:', JSON.stringify(error, null, 2))
 
   // ELEMENTS
   const messagesBox = document.querySelector('#messages')
+  // OPTIONS DROPDOWN
+const optionsBtn = document.getElementById('options-btn')
+const optionsMenu = document.getElementById('options-menu')
+
+optionsBtn.addEventListener('click', (e) => {
+  e.stopPropagation()
+  optionsMenu.classList.toggle('show')
+})
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.options-wrapper')) {
+    optionsMenu.classList.remove('show')
+  }
+})
+  // LOGOUT BUTTON
+const logoutBtn = document.querySelector('#logout')
+
+logoutBtn.addEventListener('click', async () => {
+  const confirmed = confirm('Are you sure you want to log out?')
+
+  if (!confirmed) return
+
+  logoutBtn.disabled = true
+  logoutBtn.textContent = 'LOGGING OUT...'
+
+  try {
+    const { error } = await supabase.auth.signOut()
+
+    if (error) throw error
+
+    app.innerHTML = ''
+    renderLogin()
+
+  } catch (error) {
+    console.error('Logout error:', error)
+    alert('Logout failed: ' + error.message)
+
+    logoutBtn.disabled = false
+    logoutBtn.textContent = 'LOG OUT'
+  }
+})
   // SETTINGS ELEMENTS
 const settingsBtn = document.querySelector('#settings-btn')
 const settingsPanel = document.querySelector('#settings-panel')
@@ -2188,10 +2379,16 @@ presenceChannel
     }
   })
 
+
 // LOAD CHAT HISTORY
 await loadMessages()
 await loadPinnedMessage()
+
+// SETUP CUSTOM WALLPAPER
+await setupWallpaper()
+
 }
+
 // CHECK EXISTING LOGIN SESSION
 async function startApp() {
   app.innerHTML = `
