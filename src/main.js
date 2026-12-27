@@ -98,6 +98,16 @@ async function renderChat(user) {
       Loading Secret Space...
     </p>
   `
+  const { data, error } = await supabase
+  .from('members')
+  .update({
+    last_seen: new Date().toISOString()
+  })
+  .eq('user_id', user.id)
+  .select()
+
+console.log('LAST SEEN TEST:', data)
+console.log('LAST SEEN ERROR:', JSON.stringify(error, null, 2))
 
   // FETCH OTHER MEMBER NAME
   let otherName = 'Secret Person'
@@ -153,10 +163,68 @@ async function renderChat(user) {
     </div>
   </div>
 
+  <div class="header-actions">
+  <button id="settings-btn">⚙ SETTINGS</button>
+  <button id="clear-chat">CLEAR CHAT</button>
   <button id="logout">LOG OUT</button>
+</div>
 </header>
 
-        <div id="messages" class="messages">
+<div id="pinned-bar" style="
+  display:none;
+  padding:12px 16px;
+  background:#252116;
+  border-bottom:1px solid #8f713d;
+  cursor:pointer;
+">
+  <div style="color:#d6ad62;font-size:12px;">
+    📌 PINNED MESSAGE
+  </div>
+  <div id="pinned-text" style="color:white;margin-top:4px;"></div>
+</div>
+<!-- SETTINGS PANEL -->
+<div id="settings-panel" style="
+  display:none;
+  position:absolute;
+  right:20px;
+  top:80px;
+  z-index:1000;
+  width:280px;
+  padding:20px;
+  background:#211e18;
+  border:1px solid #c49a52;
+  border-radius:12px;
+  color:white;
+  box-shadow:0 8px 25px rgba(0,0,0,0.5);
+">
+
+  <div style="display:flex;justify-content:space-between;">
+    <h3 style="color:#d6ad62;">SETTINGS</h3>
+    <button id="close-settings">✕</button>
+  </div>
+
+  <label>CHAT THEME</label>
+  <select id="theme-select" style="width:100%;padding:10px;margin:10px 0;">
+    <option value="gold">Luxury Gold</option>
+    <option value="blue">Midnight Blue</option>
+    <option value="green">Emerald</option>
+    <option value="rose">Rose</option>
+  </select>
+
+  <label>FONT SIZE</label>
+  <select id="font-select" style="width:100%;padding:10px;margin:10px 0;">
+    <option value="small">Small</option>
+    <option value="medium">Medium</option>
+    <option value="large">Large</option>
+  </select>
+
+  <label>
+    <input type="checkbox" id="sound-toggle">
+    Message sounds
+  </label>
+
+</div>
+<div id="messages" class="messages">
           <p>Loading messages...</p>
         </div>
 
@@ -192,6 +260,9 @@ async function renderChat(user) {
           <button type="button" id="attach-btn" title="Attach media">
             +
           </button>
+          <button type="button" id="voice-record-btn" title="Record voice">
+  🎙️
+</button>
 <div id="reply-preview" style="
   display:none;
   padding:10px;
@@ -237,10 +308,196 @@ async function renderChat(user) {
 
   // ELEMENTS
   const messagesBox = document.querySelector('#messages')
+  // SETTINGS ELEMENTS
+const settingsBtn = document.querySelector('#settings-btn')
+const settingsPanel = document.querySelector('#settings-panel')
+const closeSettings = document.querySelector('#close-settings')
+const themeSelect = document.querySelector('#theme-select')
+const fontSelect = document.querySelector('#font-select')
+const soundToggle = document.querySelector('#sound-toggle')
+
+// OPEN SETTINGS
+settingsBtn.addEventListener('click', () => {
+  settingsPanel.style.display =
+    settingsPanel.style.display === 'none' ? 'block' : 'none'
+})
+
+// CLOSE SETTINGS
+closeSettings.addEventListener('click', () => {
+  settingsPanel.style.display = 'none'
+})
+
+// LOAD SAVED SETTINGS
+const savedTheme = localStorage.getItem('ss-theme') || 'gold'
+const savedFont = localStorage.getItem('ss-font') || 'medium'
+const savedSound = localStorage.getItem('ss-sound') !== 'false'
+
+themeSelect.value = savedTheme
+fontSelect.value = savedFont
+soundToggle.checked = savedSound
+
+// APPLY THEME
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme
+  localStorage.setItem('ss-theme', theme)
+}
+
+applyTheme(savedTheme)
+
+// APPLY FONT SIZE
+function applyFontSize(size) {
+  messagesBox.dataset.fontSize = size
+  localStorage.setItem('ss-font', size)
+}
+
+applyFontSize(savedFont)
+
+// THEME CHANGE
+themeSelect.addEventListener('change', () => {
+  applyTheme(themeSelect.value)
+})
+
+// FONT CHANGE
+fontSelect.addEventListener('change', () => {
+  applyFontSize(fontSelect.value)
+})
+
+// SOUND CHANGE
+soundToggle.addEventListener('change', () => {
+  localStorage.setItem('ss-sound', soundToggle.checked)
+})
+  // PINNED MESSAGE ELEMENTS
+const pinnedBar = document.querySelector('#pinned-bar')
+const pinnedText = document.querySelector('#pinned-text')
+
+let currentPinnedId = null
+
+async function loadPinnedMessage() {
+  const { data, error } = await supabase
+    .from('messages')
+    .select('id, content, message_type, sender_id')
+    .eq('is_pinned', true)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (error) {
+    console.error('Pinned message error:', error)
+    return
+  }
+
+  if (!data) {
+    currentPinnedId = null
+    pinnedBar.style.display = 'none'
+    return
+  }
+
+  currentPinnedId = data.id
+
+  pinnedText.textContent =
+    data.content || '📎 Attachment'
+
+  pinnedBar.style.display = 'block'
+}
+
+pinnedBar.addEventListener('click', () => {
+  if (!currentPinnedId) return
+
+  const messageElement = messagesBox.querySelector(
+    `[data-message-id="${CSS.escape(String(currentPinnedId))}"]`
+  )
+
+  messageElement?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'center'
+  })
+})
   const form = document.querySelector('#message-form')
   const input = document.querySelector('#message-input')
   const attachBtn = document.querySelector('#attach-btn')
   const mediaInput = document.querySelector('#media-input')
+  // VOICE RECORDING
+const voiceRecordBtn = document.querySelector('#voice-record-btn')
+
+let mediaRecorder = null
+let audioChunks = []
+let isRecording = false
+// START / STOP VOICE RECORDING
+voiceRecordBtn.addEventListener('click', async () => {
+
+  if (!isRecording) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true
+      })
+
+      audioChunks = []
+
+      mediaRecorder = new MediaRecorder(stream)
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunks.push(event.data)
+        }
+      }
+
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunks, {
+          type: mediaRecorder.mimeType || 'audio/webm'
+        })
+
+        stream.getTracks().forEach(track => track.stop())
+
+        voiceRecordBtn.disabled = true
+        voiceRecordBtn.textContent = 'UPLOADING...'
+
+        try {
+          const audioFile = new File(
+            [audioBlob],
+            `voice-${Date.now()}.webm`,
+            { type: audioBlob.type }
+          )
+
+          const uploaded = await uploadToCloudinary(audioFile)
+
+          const { error } = await supabase
+            .from('messages')
+            .insert({
+              sender_id: user.id,
+              content: '',
+              message_type: 'audio',
+              media_path: uploaded.url
+            })
+
+          if (error) throw error
+
+        } catch (error) {
+          console.error('Voice upload error:', error)
+          alert('Could not send voice message: ' + error.message)
+
+        } finally {
+          voiceRecordBtn.disabled = false
+          voiceRecordBtn.textContent = '🎙️'
+        }
+      }
+
+      mediaRecorder.start()
+
+      isRecording = true
+      voiceRecordBtn.textContent = '⏹️'
+
+    } catch (error) {
+      console.error('Microphone error:', error)
+      alert('Could not access microphone: ' + error.message)
+    }
+
+  } else {
+    mediaRecorder.stop()
+    isRecording = false
+    voiceRecordBtn.textContent = '🎙️'
+  }
+
+})
  // MESSAGE REPLY SYSTEM
 let replyingTo = null
 
@@ -271,6 +528,67 @@ input.addEventListener('input', () => {
 
 
   const renderedIds = new Set()
+  let hiddenMessageIds = new Set()
+
+const clearChatBtn = document.querySelector('#clear-chat')
+clearChatBtn.addEventListener('click', async () => {
+  const confirmed = confirm(
+    'Clear your chat history? This will only affect your account. The other person will keep their messages.'
+  )
+
+  if (!confirmed) return
+
+  clearChatBtn.disabled = true
+  clearChatBtn.textContent = 'CLEARING...'
+
+  try {
+    const { data: messages, error: fetchError } = await supabase
+      .from('messages')
+      .select('id')
+
+    if (fetchError) throw fetchError
+
+    const rows = (messages || [])
+      .filter(message => !hiddenMessageIds.has(message.id))
+      .map(message => ({
+        user_id: user.id,
+        message_id: message.id
+      }))
+
+    if (rows.length > 0) {
+      const { error } = await supabase
+        .from('hidden_messages')
+        .upsert(rows, {
+          onConflict: 'user_id,message_id',
+          ignoreDuplicates: true
+        })
+
+      if (error) throw error
+    }
+
+    messages.forEach(message => hiddenMessageIds.add(message.id))
+
+    messagesBox.innerHTML = `
+      <div class="empty-state">
+        <div>✦</div>
+        <h2>Your private world begins here.</h2>
+        <p>Send your first message.</p>
+      </div>
+    `
+
+    renderedIds.clear()
+
+    alert('Your chat has been cleared for you!')
+
+  } catch (error) {
+    console.error('Clear chat error:', error)
+    alert('Could not clear chat: ' + error.message)
+
+  } finally {
+    clearChatBtn.disabled = false
+    clearChatBtn.textContent = 'CLEAR CHAT'
+  }
+})
   let typingTimer
 
   // OTHER USER ID
@@ -280,8 +598,8 @@ input.addEventListener('input', () => {
       : '8f42f091-bfcc-4c68-b29b-dcf9b5d2e512'
 
   // ONLINE PRESENCE
-  const onlineDot = document.querySelector('#online-dot')
-  const onlineStatus = document.querySelector('#online-status')
+  const onlineDots = document.querySelectorAll('#online-dot')
+const onlineStatuses = document.querySelectorAll('#online-status')
   let lastSeenTime = null
 
   const presenceChannel = supabase.channel('secret-space-presence', {
@@ -291,80 +609,92 @@ input.addEventListener('input', () => {
       }
     }
   })
-  // REAL-TIME PRESENCE UPDATES
-presenceChannel
-  .on('presence', { event: 'sync' }, () => {
-    updateOnlineStatus()
-  })
-  .on('presence', { event: 'join' }, () => {
-    updateOnlineStatus()
-  })
-  .on('presence', { event: 'leave' }, () => {
-    updateOnlineStatus()
-  })
 
- async function updateOnlineStatus() {
+  
+
+
+async function updateOnlineStatus() {
   const state = presenceChannel.presenceState()
-  const otherUser = state[otherUserId]?.[0]
+
+  const otherUser = Object.values(state)
+    .flat()
+    .find(member => member.user_id === otherUserId)
 
   const isOnline = Boolean(otherUser)
 
-  onlineDot.classList.remove('online', 'offline')
-  onlineDot.classList.add(isOnline ? 'online' : 'offline')
+  onlineDots.forEach(dot => {
+    dot.classList.remove('online', 'offline')
+    dot.classList.add(isOnline ? 'online' : 'offline')
+  })
 
   if (isOnline) {
-    onlineStatus.textContent = 'Online'
+    onlineStatuses.forEach(status => {
+      status.textContent = 'Online'
+    })
     return
   }
 
-  const { data, error } = await supabase
-    .from('members')
-    .select('last_seen')
-    .eq('user_id', otherUserId)
-    .maybeSingle()
+const { data, error } = await supabase
+  .from('members')
+  .select('last_seen')
+  .eq('user_id', otherUserId)
+  .maybeSingle()
 
-  if (error) {
-    console.error('Last seen error:', error)
-    onlineStatus.textContent = 'Offline'
-    return
-  }
+if (error) {
+  console.error('Last seen error:', error)
+  onlineStatuses.forEach(s => s.textContent = 'Offline')
+  return
+}
 
-  if (data?.last_seen) {
-    const date = new Date(data.last_seen)
+const lastSeen = data?.last_seen
 
-    onlineStatus.textContent = 'Last seen ' +
-      date.toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-      })
-  } else {
-    onlineStatus.textContent = 'Offline'
-  }
+const text = lastSeen
+  ? 'Last seen ' + new Date(lastSeen).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    })
+  : 'Offline'
+
+onlineStatuses.forEach(status => {
+  status.textContent = text
+})
 }
 // SAVE LAST SEEN
 async function saveLastSeen() {
   const { error } = await supabase
-    .from('user_status')
-    .upsert({
-      user_id: user.id,
+    .from('members')
+    .update({
       last_seen: new Date().toISOString()
     })
+    .eq('user_id', user.id)
 
   if (error) {
-    console.error('Last seen update error:', error)
+    console.error('Last seen save failed:', error)
+  } else {
+    console.log('Last seen updated in members!')
   }
 }
-
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     saveLastSeen()
   }
 })
 
+window.addEventListener('pagehide', () => {
+  saveLastSeen()
+})
+// SAVE LAST SEEN WHEN TAB GOES INTO BACKGROUND
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    saveLastSeen()
+  }
+})
+
+// SAVE LAST SEEN WHEN PAGE CLOSES
 window.addEventListener('pagehide', () => {
   saveLastSeen()
 })
@@ -482,6 +812,77 @@ async function downloadAttachment(url, filename) {
     alert('Unable to download file.')
   }
 }
+
+async function uploadToCloudinary(file) {
+  const formData = new FormData()
+
+  formData.append('file', file)
+  formData.append('upload_preset', 'chat_media')
+
+  const response = await fetch(
+    'https://api.cloudinary.com/v1_1/tdvad5ls/auto/upload',
+    {
+      method: 'POST',
+      body: formData
+    }
+  )
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    throw new Error(data.error?.message || 'Cloudinary upload failed')
+  }
+
+  return {
+    url: data.secure_url,
+    publicId: data.public_id,
+    resourceType: data.resource_type
+  }
+}
+
+function openImagePopup(url) {
+  const popup = document.createElement('div')
+
+  popup.style.position = 'fixed'
+  popup.style.inset = '0'
+  popup.style.background = 'rgba(0,0,0,0.95)'
+  popup.style.zIndex = '999999'
+  popup.style.display = 'flex'
+  popup.style.alignItems = 'center'
+  popup.style.justifyContent = 'center'
+  popup.style.padding = '20px'
+
+  const closeBtn = document.createElement('button')
+  closeBtn.textContent = '✕'
+  closeBtn.style.position = 'absolute'
+  closeBtn.style.top = '20px'
+  closeBtn.style.right = '20px'
+  closeBtn.style.padding = '12px 18px'
+  closeBtn.style.fontSize = '22px'
+  closeBtn.style.cursor = 'pointer'
+  closeBtn.style.zIndex = '2'
+
+  const largeImage = document.createElement('img')
+  largeImage.src = url
+  largeImage.style.maxWidth = '95%'
+  largeImage.style.maxHeight = '90vh'
+  largeImage.style.objectFit = 'contain'
+  largeImage.style.borderRadius = '10px'
+
+  closeBtn.onclick = () => popup.remove()
+
+  popup.addEventListener('click', (e) => {
+    if (e.target === popup) {
+      popup.remove()
+    }
+  })
+
+  popup.appendChild(closeBtn)
+  popup.appendChild(largeImage)
+
+  document.body.appendChild(popup)
+}
+
   // DISPLAY ATTACHMENTS
  
       
@@ -494,16 +895,28 @@ if (!filePath) {
   return
 }
 
-const { data, error } = await supabase.storage
-  .from('secret-media')
-  .createSignedUrl(filePath, 3600)
 
-if (error) throw error
+let url
 
-    const url = data.signedUrl
+if (message.media_path.startsWith('http')) {
+  // New Cloudinary attachments
+  url = message.media_path
+} else {
+  // Old Supabase attachments
+  const { data, error } = await supabase.storage
+    .from('secret-media')
+    .createSignedUrl(message.media_path, 3600)
 
-    const fileName = message.media_path.split('/').pop()
-    const extension = fileName.split('.').pop().toLowerCase()
+  if (error) throw error
+
+  url = data.signedUrl
+}
+
+const fileName = decodeURIComponent(
+  new URL(url).pathname.split('/').pop() || 'attachment'
+)
+
+const extension = fileName.split('.').pop().toLowerCase()
 
     if (message.message_type === 'image') {
       const img = document.createElement('img')
@@ -518,10 +931,18 @@ if (error) throw error
       img.style.margin = '8px 0'
 
       img.addEventListener('click', () => {
-        openImagePopup(url)
-      })
+  openImagePopup(url)
+})
 
       container.appendChild(img)
+      if (message.content) {
+  const captionText = document.createElement('p')
+  captionText.textContent = message.content
+  captionText.style.margin = '5px 0'
+  captionText.style.fontSize = '14px'
+
+  container.appendChild(captionText)
+}
 
     } else if (message.message_type === 'video') {
 
@@ -873,10 +1294,165 @@ console.log('Selected message ID:', replyingToMessage?.id)
   preview.appendChild(closeBtn)
   preview.style.display = 'flex'
 }
-  
+// MESSAGE REACTIONS
+const reactionEmojis = ['❤️', '😂', '😍', '😮', '😢', '👍', '🔥', '🥰']
+
+async function refreshMessageReactions(messageId, reactionArea) {
+  const { data, error } = await supabase
+    .from('message_reactions')
+    .select('user_id, emoji')
+    .eq('message_id', messageId)
+
+  if (error) {
+    console.error('Reaction loading error:', error)
+    return
+  }
+
+  const counts = {}
+
+  data.forEach(reaction => {
+    if (!counts[reaction.emoji]) {
+      counts[reaction.emoji] = {
+        count: 0,
+        mine: false
+      }
+    }
+
+    counts[reaction.emoji].count++
+
+    if (reaction.user_id === user.id) {
+      counts[reaction.emoji].mine = true
+    }
+  })
+
+  const reactionBar = reactionArea.querySelector('.reaction-counts')
+  reactionBar.innerHTML = ''
+
+  Object.entries(counts).forEach(([emoji, info]) => {
+    const chip = document.createElement('button')
+    chip.type = 'button'
+    chip.textContent = `${emoji} ${info.count}`
+
+    chip.style.border = info.mine
+      ? '1px solid #e8c77e'
+      : '1px solid #555'
+
+    chip.style.borderRadius = '15px'
+    chip.style.padding = '4px 8px'
+    chip.style.background = info.mine ? '#443b2b' : 'transparent'
+    chip.style.color = 'white'
+    chip.style.cursor = 'pointer'
+
+    chip.onclick = () => toggleMessageReaction(messageId, emoji, reactionArea)
+
+    reactionBar.appendChild(chip)
+  })
+}
+
+async function toggleMessageReaction(messageId, emoji, reactionArea) {
+  try {
+    const { data: existing, error: findError } = await supabase
+      .from('message_reactions')
+      .select('emoji')
+      .eq('message_id', messageId)
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (findError) throw findError
+
+    if (existing?.emoji === emoji) {
+      const { error } = await supabase
+        .from('message_reactions')
+        .delete()
+        .eq('message_id', messageId)
+        .eq('user_id', user.id)
+
+      if (error) throw error
+
+    } else {
+      const { error } = await supabase
+        .from('message_reactions')
+        .upsert(
+          {
+            message_id: messageId,
+            user_id: user.id,
+            emoji
+          },
+          { onConflict: 'message_id,user_id' }
+        )
+
+      if (error) throw error
+    }
+
+    await refreshMessageReactions(messageId, reactionArea)
+
+  } catch (error) {
+    console.error('Reaction error:', error)
+    alert('Could not add reaction: ' + error.message)
+  }
+}
+
+function setupMessageReactions(message, bubble) {
+  const reactionArea = document.createElement('div')
+  reactionArea.className = 'message-reactions'
+  reactionArea.style.marginTop = '7px'
+
+  const reactionBar = document.createElement('div')
+  reactionBar.className = 'reaction-counts'
+  reactionBar.style.display = 'flex'
+  reactionBar.style.flexWrap = 'wrap'
+  reactionBar.style.gap = '5px'
+
+  const picker = document.createElement('div')
+  picker.style.display = 'none'
+  picker.style.flexWrap = 'wrap'
+  picker.style.gap = '5px'
+  picker.style.marginTop = '6px'
+
+  const addButton = document.createElement('button')
+  addButton.type = 'button'
+  addButton.textContent = '＋'
+  addButton.title = 'Add reaction'
+  addButton.style.border = 'none'
+  addButton.style.background = 'transparent'
+  addButton.style.color = 'white'
+  addButton.style.cursor = 'pointer'
+  addButton.style.fontSize = '18px'
+
+  addButton.onclick = () => {
+    picker.style.display =
+      picker.style.display === 'none' ? 'flex' : 'none'
+  }
+
+  reactionEmojis.forEach(emoji => {
+    const emojiButton = document.createElement('button')
+    emojiButton.type = 'button'
+    emojiButton.textContent = emoji
+    emojiButton.style.border = 'none'
+    emojiButton.style.background = 'transparent'
+    emojiButton.style.cursor = 'pointer'
+    emojiButton.style.fontSize = '18px'
+
+    emojiButton.onclick = async () => {
+      await toggleMessageReaction(message.id, emoji, reactionArea)
+      picker.style.display = 'none'
+    }
+
+    picker.appendChild(emojiButton)
+  })
+
+  reactionArea.appendChild(reactionBar)
+  reactionArea.appendChild(addButton)
+  reactionArea.appendChild(picker)
+
+  bubble.appendChild(reactionArea)
+
+  refreshMessageReactions(message.id, reactionArea)
+}
 // DISPLAY MESSAGE
 function showMessage(message) {
   if (!message) return
+  if (hiddenMessageIds.has(message.id)) return
   if (message.id && renderedIds.has(message.id)) return
 
   if (message.id) renderedIds.add(message.id)
@@ -887,7 +1463,7 @@ function showMessage(message) {
   const isMine = message.sender_id === user.id
 
   const bubble = document.createElement('div')
-
+bubble.dataset.messageId = message.id
   bubble.className = isMine
     ? 'message-bubble my-message'
     : 'message-bubble other-message'
@@ -934,40 +1510,191 @@ if (message.repliedMessage) {
   bubble.appendChild(content)
 
   // MESSAGE FOOTER
-  const time = document.createElement('small')
-  time.className = 'message-time'
+const footer = document.createElement('div')
+footer.className = 'message-footer'
 
-  time.textContent = message.created_at
-    ? new Date(message.created_at).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit'
-      })
-    : ''
+// TIME COLUMN
+const timeColumn = document.createElement('div')
+timeColumn.className = 'message-time-column'
 
-  const footer = document.createElement('div')
-  footer.className = 'message-footer'
-  footer.appendChild(time)
+const time = document.createElement('small')
+time.className = 'message-time'
 
-  // READ RECEIPTS
-  if (isMine) {
-    const receipt = document.createElement('small')
+time.textContent = message.created_at
+  ? new Date(message.created_at).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  : ''
 
-    receipt.className = 'message-receipt'
-    receipt.dataset.messageId = message.id
+timeColumn.appendChild(time)
 
-    if (message.read_at) {
-      receipt.textContent = '✓✓'
-      receipt.classList.add('read')
-    } else if (message.delivered_at) {
-      receipt.textContent = '✓✓'
-    } else {
-      receipt.textContent = '✓'
-    }
+// EDITED LABEL UNDER TIME
+if (message.edited_at) {
+  const editedLabel = document.createElement('small')
+  editedLabel.className = 'edited-label'
+  editedLabel.textContent = 'Edited'
+  timeColumn.appendChild(editedLabel)
+}
 
-    footer.appendChild(receipt)
+footer.appendChild(timeColumn)
+
+// READ RECEIPTS
+if (isMine) {
+  const receipt = document.createElement('small')
+
+  receipt.className = 'message-receipt'
+  receipt.dataset.messageId = message.id
+
+  if (message.read_at) {
+    receipt.textContent = '✓✓'
+    receipt.classList.add('read')
+  } else if (message.delivered_at) {
+    receipt.textContent = '✓✓'
+  } else {
+    receipt.textContent = '✓'
   }
 
-  bubble.appendChild(footer)
+  footer.appendChild(receipt)
+}
+
+bubble.appendChild(footer)
+// PIN MESSAGE BUTTON
+// PIN MESSAGE BUTTON
+const pinBtn = document.createElement('button')
+pinBtn.type = 'button'
+pinBtn.className = 'pin-button'
+pinBtn.textContent = '📌'
+pinBtn.title = message.is_pinned ? 'Unpin message' : 'Pin message'
+
+if (message.is_pinned) {
+  pinBtn.classList.add('active')
+}
+
+pinBtn.onclick = async () => {
+  pinBtn.disabled = true
+
+  try {
+    const newPinnedState = !message.is_pinned
+
+    let data
+let error
+
+if (newPinnedState) {
+  const { error: unpinError } = await supabase
+    .from('messages')
+    .update({ is_pinned: false })
+    .eq('is_pinned', true)
+
+  if (unpinError) throw unpinError
+}
+
+const result = await supabase
+  .from('messages')
+  .update({ is_pinned: newPinnedState })
+  .eq('id', message.id)
+  .select('id, is_pinned')
+  .single()
+
+data = result.data
+error = result.error
+
+if (error) throw error
+
+    if (error) throw error
+
+    message.is_pinned = data.is_pinned
+
+    pinBtn.classList.toggle('active', data.is_pinned)
+    pinBtn.title = data.is_pinned ? 'Unpin message' : 'Pin message'
+
+    bubble.classList.toggle('pinned-message', data.is_pinned)
+
+  } catch (error) {
+    console.error('Pin error:', error)
+    alert('Could not update pin: ' + error.message)
+  } finally {
+    pinBtn.disabled = false
+  }
+}
+
+bubble.appendChild(pinBtn)
+
+bubble.classList.toggle('pinned-message', Boolean(message.is_pinned))
+
+  // EDIT BUTTON - OWN TEXT MESSAGES ONLY
+if (isMine && (!message.message_type || message.message_type === 'text')) {
+  const editBtn = document.createElement('button')
+  editBtn.textContent = '✏️ Edit'
+  editBtn.className = 'edit-button'
+  editBtn.type = 'button'
+
+  editBtn.onclick = async () => {
+    const newText = prompt('Edit your message:', message.content || '')
+
+    if (newText === null) return
+
+    const updatedText = newText.trim()
+
+    if (!updatedText || updatedText === message.content) return
+
+    editBtn.disabled = true
+
+    try {
+      const { error } = await supabase
+        .from('messages')
+        .update({
+          content: updatedText,
+          edited_at: new Date().toISOString()
+        })
+        .eq('id', message.id)
+        .eq('sender_id', user.id)
+
+      if (error) throw error
+
+    } catch (error) {
+      alert('Could not edit message: ' + error.message)
+    } finally {
+      editBtn.disabled = false
+    }
+  }
+
+  bubble.appendChild(editBtn)
+}
+
+  // DELETE BUTTON - OWN MESSAGES ONLY
+if (isMine) {
+  const deleteBtn = document.createElement('button')
+  deleteBtn.textContent = '🗑 Delete'
+  deleteBtn.className = 'delete-button'
+  deleteBtn.type = 'button'
+
+  deleteBtn.onclick = async () => {
+    if (!confirm('Delete this message?')) return
+
+    deleteBtn.disabled = true
+
+    try {
+      const { error } = await supabase
+        .from('messages')
+        .delete()
+        .eq('id', message.id)
+        .eq('sender_id', user.id)
+
+      if (error) throw error
+
+      bubble.remove()
+      renderedIds.delete(message.id)
+
+    } catch (error) {
+      console.error('Delete message error:', error)
+      alert('Could not delete message: ' + error.message)
+      deleteBtn.disabled = false
+    }
+  }
+
+  bubble.appendChild(deleteBtn)
+}
 
   // REPLY BUTTON
   const replyBtn = document.createElement('button')
@@ -980,13 +1707,16 @@ if (message.repliedMessage) {
 
   bubble.appendChild(replyBtn)
 
-  messagesBox.appendChild(bubble)
+// ADD MESSAGE REACTIONS
+setupMessageReactions(message, bubble)
+
+messagesBox.appendChild(bubble)
   messagesBox.scrollTop = messagesBox.scrollHeight
 }
 
 
 
-// LOAD OLD MESSAGES
+// LOAD CHAT HISTORY
 async function loadMessages() {
   const { data, error } = await supabase
     .from('messages')
@@ -994,43 +1724,28 @@ async function loadMessages() {
     .order('created_at', { ascending: true })
 
   if (error) {
-    console.error('Message loading error:', error)
-    messagesBox.textContent = 'Could not load messages: ' + error.message
+    console.error('Load messages error:', error)
     return
   }
 
-  messagesBox.innerHTML = ''
-  renderedIds.clear()
-
-  if (!data || data.length === 0) {
-    messagesBox.innerHTML = `
-      <div class="empty-state">
-        <div>✦</div>
-        <h2>Your private world begins here.</h2>
-        <p>Send your first message.</p>
-      </div>
-    `
-    return
-  }
-
-  // CREATE MESSAGE LOOKUP
-  const messageLookup = new Map(
-    data.map(message => [message.id, message])
+  const visibleMessages = (data || []).filter(
+    message => !hiddenMessageIds.has(message.id)
   )
 
-  // ATTACH ORIGINAL MESSAGE TO REPLIES
-  data.forEach(message => {
+  const messageLookup = new Map(
+    visibleMessages.map(message => [message.id, message])
+  )
+
+  visibleMessages.forEach(message => {
     if (message.reply_to) {
       message.repliedMessage =
         messageLookup.get(message.reply_to) || null
     }
   })
 
-  // DISPLAY MESSAGES
-  data.forEach(showMessage)
+  visibleMessages.forEach(showMessage)
 
-  // MARK INCOMING MESSAGES AS READ
-  const incomingMessages = data.filter(
+  const incomingMessages = visibleMessages.filter(
     message => message.sender_id !== user.id
   )
 
@@ -1038,8 +1753,6 @@ async function loadMessages() {
     await markRead(message.id)
   }
 }
-
-
   // TEXT INPUT TYPING
   input.addEventListener('input', () => {
     if (input.value.trim()) {
@@ -1258,22 +1971,30 @@ const token = sessionData.session?.access_token
 
 if (!token) throw new Error('Please login again')
 
-const formData = new FormData()
-formData.append('file', file)
 
-const response = await fetch('YOUR_BACKEND_URL/upload', {
-  method: 'POST',
-  headers: {
-    Authorization: `Bearer ${token}`
-  },
-  body: formData
-})
+// UPLOAD TO CLOUDINARY
+const formData = new FormData()
+
+formData.append('file', file)
+formData.append('upload_preset', 'chat_media')
+
+const response = await fetch(
+  'https://api.cloudinary.com/v1_1/tdvad5ls/auto/upload',
+  {
+    method: 'POST',
+    body: formData
+  }
+)
 
 const uploadedFile = await response.json()
 
 if (!response.ok) {
-  throw new Error(uploadedFile.error || 'Cloudinary upload failed')
+  throw new Error(
+    uploadedFile.error?.message || 'Cloudinary upload failed'
+  )
 }
+
+const cloudinaryUrl = uploadedFile.secure_url
 
 
       // SAVE MESSAGE
@@ -1283,9 +2004,9 @@ if (!response.ok) {
   sender_id: user.id,
   content: caption,
   message_type: messageType,
-  media_path: uploadedFile.path,
+  media_path: cloudinaryUrl,
   media_group_id: mediaGroupId,
-  reply_to: replyingTo?.id || null
+  reply_to: replyingToMessage?.id || null
 })
         .select()
         .single()
@@ -1333,61 +2054,144 @@ if (!response.ok) {
         }
       }
     )
+    // REALTIME MESSAGE DELETION
+.on(
+  'postgres_changes',
+  {
+    event: 'DELETE',
+    schema: 'public',
+    table: 'messages'
+  },
+  (payload) => {
+    const deletedId = payload.old?.id
+    if (!deletedId) return
 
-    // RECEIPT UPDATES
-    .on(
-      'postgres_changes',
-      {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'messages'
-      },
-      (payload) => {
-        updateReceipt(payload.new)
+    messagesBox.querySelectorAll('.message-bubble').forEach(bubble => {
+      if (bubble.dataset.messageId === deletedId) {
+        bubble.remove()
       }
+    })
+
+    renderedIds.delete(deletedId)
+  }
+)
+
+// RECEIPT + EDITED MESSAGE UPDATES
+.on(
+  'postgres_changes',
+  {
+    event: 'UPDATE',
+    schema: 'public',
+    table: 'messages'
+  },
+  (payload) => {
+    const message = payload.new
+    if (message.is_pinned !== undefined) {
+  loadPinnedMessage()
+}
+
+    updateReceipt(message)
+
+    if (!message?.id) return
+
+    const bubble = messagesBox.querySelector(
+      `[data-message-id="${CSS.escape(String(message.id))}"]`
     )
+
+    if (!bubble) return
+
+    if (!message.message_type || message.message_type === 'text') {
+      const paragraph = bubble.querySelector(':scope > div > p')
+
+      if (paragraph) {
+        paragraph.textContent = message.content || ''
+      }
+    }
+
+    if (message.edited_at) {
+  const timeColumn = bubble.querySelector('.message-time-column')
+
+  let editedLabel = timeColumn?.querySelector('.edited-label')
+
+  if (!editedLabel && timeColumn) {
+    editedLabel = document.createElement('small')
+    editedLabel.className = 'edited-label'
+    editedLabel.textContent = 'Edited'
+    timeColumn.appendChild(editedLabel)
+  }
+}
+  }
+)
 
     .subscribe((status) => {
       if (status === 'CHANNEL_ERROR') {
         console.error('Message realtime channel error')
       }
     })
+// REALTIME REACTION UPDATES
+supabase
+  .channel('secret-space-reactions')
+  .on(
+    'postgres_changes',
+    {
+      event: '*',
+      schema: 'public',
+      table: 'message_reactions'
+    },
+    (payload) => {
+      const messageId =
+        payload.new?.message_id || payload.old?.message_id
 
-  // PRESENCE AND TYPING EVENTS
-  presenceChannel
-    .on('presence', { event: 'sync' }, updateOnlineStatus)
-    .on('presence', { event: 'join' }, updateOnlineStatus)
-    .on('presence', { event: 'leave' }, updateOnlineStatus)
+      if (!messageId) return
 
-    .on('broadcast', { event: 'typing' }, ({ payload }) => {
-      if (payload.user_id !== otherUserId) return
+      const bubble = messagesBox.querySelector(
+        `[data-message-id="${messageId}"]`
+      )
 
-      const indicator = document.querySelector('#typing-indicator')
-      if (!indicator) return
+      if (!bubble) return
 
-      indicator.textContent = payload.is_typing
-        ? `${otherName} is typing...`
-        : ''
-    })
+      const reactionArea = bubble.querySelector('.message-reactions')
 
-    .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
-        await presenceChannel.track({
-          user_id: user.id,
-          online_at: new Date().toISOString()
-        })
-
-        updateOnlineStatus()
-
-      } else if (status === 'CHANNEL_ERROR') {
-        console.error('Presence channel error')
+      if (reactionArea) {
+        refreshMessageReactions(messageId, reactionArea)
       }
-    })
+    }
+  )
+  
+  .subscribe()
+// PRESENCE AND TYPING EVENTS
+presenceChannel
+  .on('presence', { event: 'sync' }, updateOnlineStatus)
+  .on('presence', { event: 'join' }, updateOnlineStatus)
+  .on('presence', { event: 'leave' }, updateOnlineStatus)
+  .on('broadcast', { event: 'typing' }, ({ payload }) => {
+    if (payload.user_id !== otherUserId) return
 
-  // LOAD CHAT HISTORY
-  await loadMessages()
+    const indicator = document.querySelector('#typing-indicator')
+    if (!indicator) return
+
+    indicator.textContent = payload.is_typing
+      ? `${otherName} is typing...`
+      : ''
+  })
+  .subscribe(async (status) => {
+    if (status === 'SUBSCRIBED') {
+      await presenceChannel.track({
+        user_id: user.id,
+        online_at: new Date().toISOString()
+      })
+
+      updateOnlineStatus()
+
+    } else if (status === 'CHANNEL_ERROR') {
+      console.error('Presence channel error')
+    }
+  })
+
+// LOAD CHAT HISTORY
+await loadMessages()
+await loadPinnedMessage()
 }
-
 // CHECK EXISTING LOGIN SESSION
 async function startApp() {
   app.innerHTML = `
