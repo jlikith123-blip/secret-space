@@ -1940,10 +1940,7 @@ async function loadMessages() {
   const visibleMessages = (data || []).filter(
     message => !hiddenMessageIds.has(message.id)
   )
-  console.log('TOTAL DATABASE MESSAGES:', data?.length)
-console.log('HIDDEN MESSAGE IDS:', hiddenMessageIds.size)
-console.log('VISIBLE MESSAGES:', visibleMessages.length)
-console.log('MESSAGE BOX:', messagesBox)
+  
 
   const messageLookup = new Map(
     visibleMessages.map(message => [message.id, message])
@@ -2416,17 +2413,9 @@ presenceChannel
 
 
 // LOAD CHAT HISTORY
-console.log('1. Loading hidden messages')
-
-const hiddenLoaded = await loadHiddenMessages()
-console.log('2. Hidden messages result:', hiddenLoaded)
-
-console.log('3. Loading chat messages')
+await loadHiddenMessages()
 await loadMessages()
-console.log('4. Chat messages loaded')
-
 await loadPinnedMessage()
-console.log('5. Pinned message loaded')
 
 // SETUP CUSTOM WALLPAPER
 await setupWallpaper()
