@@ -720,6 +720,24 @@ input.addEventListener('input', () => {
 
   const renderedIds = new Set()
   let hiddenMessageIds = new Set()
+  // LOAD HIDDEN MESSAGES FROM SUPABASE
+async function loadHiddenMessages() {
+  const { data, error } = await supabase
+    .from('hidden_messages')
+    .select('message_id')
+    .eq('user_id', user.id)
+
+  if (error) {
+    console.error('Load hidden messages error:', error)
+    return false
+  }
+
+  hiddenMessageIds = new Set(
+    (data || []).map(row => row.message_id)
+  )
+
+  return true
+}
 
 const clearChatBtn = document.querySelector('#clear-chat')
 clearChatBtn.addEventListener('click', async () => {
@@ -2381,6 +2399,7 @@ presenceChannel
 
 
 // LOAD CHAT HISTORY
+await loadHiddenMessages()
 await loadMessages()
 await loadPinnedMessage()
 
